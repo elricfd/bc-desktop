@@ -1,4 +1,4 @@
-import { app, BrowserWindow, BrowserView, ipcMain, Menu, Tray, nativeImage, shell, dialog, clipboard } from 'electron';
+import { app, BrowserWindow, WebContentsView, ipcMain, Menu, Tray, nativeImage, shell, dialog, clipboard } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as crypto from 'crypto';
@@ -226,17 +226,17 @@ function localTrackById(id: unknown): LocalTrackT | undefined {
 }
 
 let mainWindow: BrowserWindow;
-let headerView: BrowserView;
+let headerView: WebContentsView;
 // contentView is an alias for the *active* tab's view; every place that navigates / traps / injects operates on it
-let contentView: BrowserView;
-let playerView: BrowserView;
-let collectionView: BrowserView;
+let contentView: WebContentsView;
+let playerView: WebContentsView;
+let collectionView: WebContentsView;
 let collectionVisible = false;
-let feedView: BrowserView;
+let feedView: WebContentsView;
 let feedVisible = false;
 let spotlightWin: BrowserWindow | null = null;
 
-interface Tab { id: number; view: BrowserView; title: string; }
+interface Tab { id: number; view: WebContentsView; title: string; }
 let tabs: Tab[] = [];
 let activeTabId = -1;
 let tabSeq = 0;
@@ -257,7 +257,8 @@ let isQuitting = false;
 const devMode = process.argv.includes('--dev');
 const isWin = platform() === 'win32';
 const isMac = platform() === 'darwin';
-const globalUserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36';
+// major follows the bundled chromium so the ua agrees with the engine's client hints
+const globalUserAgent = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome.split('.')[0]}.0.0.0 Safari/537.36`;
 app.userAgentFallback = globalUserAgent;
 
 const gotTheLock = app.requestSingleInstanceLock();
@@ -394,14 +395,14 @@ function openSettings() {
 
 // hide the custom collection overlay (shared by the close btn & the home btn)
 function closeCollection() {
-    if (collectionVisible && collectionView) mainWindow.removeBrowserView(collectionView);
+    if (collectionVisible && collectionView) mainWindow.contentView.removeChildView(collectionView);
     collectionVisible = false;
     if (headerView && !headerView.webContents.isDestroyed()) headerView.webContents.send('collection:state', false);
 }
 
 // hide the custom feed overlay (close btn / home btn / navigation)
 function closeFeed() {
-    if (feedVisible && feedView) mainWindow.removeBrowserView(feedView);
+    if (feedVisible && feedView) mainWindow.contentView.removeChildView(feedView);
     feedVisible = false;
     if (headerView && !headerView.webContents.isDestroyed()) headerView.webContents.send('feed:state', false);
 }
@@ -636,10 +637,10 @@ async function init() {
         webPreferences: { nodeIntegration: false, contextIsolation: true }
     });
 
-    headerView = new BrowserView({ webPreferences: { nodeIntegration: true, contextIsolation: false } });
+    headerView = new WebContentsView({ webPreferences: { nodeIntegration: true, contextIsolation: false } });
     headerView.setBackgroundColor('#121415');
 
-    playerView = new BrowserView({
+    playerView = new WebContentsView({
         webPreferences: {
             nodeIntegration: true,
             contextIsolation: false,
@@ -652,7 +653,7 @@ async function init() {
     tabs = [{ id: ++tabSeq, view: contentView, title: 'Bandcamp' }];
     activeTabId = tabSeq;
 
-    collectionView = new BrowserView({
+    collectionView = new WebContentsView({
         webPreferences: { nodeIntegration: true, contextIsolation: false, devTools: devMode }
     });
     collectionView.setBackgroundColor('#181a1b');
@@ -662,7 +663,7 @@ async function init() {
             console.log('[bcrpc] collection view FAILED ' + code + ' ' + desc + ' ' + url));
     }
 
-    feedView = new BrowserView({
+    feedView = new WebContentsView({
         webPreferences: { nodeIntegration: true, contextIsolation: false, devTools: devMode }
     });
     feedView.setBackgroundColor('#181a1b');
@@ -672,9 +673,9 @@ async function init() {
             console.log('[bcrpc] feed view FAILED ' + code + ' ' + desc + ' ' + url));
     }
 
-    mainWindow.addBrowserView(contentView);
-    mainWindow.addBrowserView(headerView);
-    mainWindow.addBrowserView(playerView);
+    mainWindow.contentView.addChildView(contentView);
+    mainWindow.contentView.addChildView(headerView);
+    mainWindow.contentView.addChildView(playerView);
 
     wireContentView(contentView);
 
@@ -700,6 +701,13 @@ async function init() {
     mainWindow.on('close', (event) => {
         const closeToTray = store.get('closeToTray', true) !== false;
         if (closeToTray && !isQuitting) { event.preventDefault(); mainWindow.hide(); }
+    });
+    // child views outlive their window (unlike BrowserView), so end every renderer;
+    // collection/feed may be detached and are not children at this point
+    mainWindow.on('closed', () => {
+        for (const v of [headerView, playerView, collectionView, feedView, ...tabs.map((t) => t.view)]) {
+            if (v && !v.webContents.isDestroyed()) v.webContents.close();
+        }
     });
 
     headerView.webContents.loadFile(path.join(__dirname, 'header', 'header.html'));
@@ -967,14 +975,14 @@ async function init() {
         collectionVisible = !collectionVisible;
         if (collectionVisible) {
             closeFeed(); closeSearch();
-            mainWindow.addBrowserView(collectionView);
-            mainWindow.setTopBrowserView(headerView);
-            mainWindow.setTopBrowserView(playerView);
+            mainWindow.contentView.addChildView(collectionView);
+            mainWindow.contentView.addChildView(headerView);
+            mainWindow.contentView.addChildView(playerView);
             adjustContentViews();
             collectionView.webContents.send('collection:shown');
             collectionView.webContents.send('collection:load');
         } else {
-            mainWindow.removeBrowserView(collectionView);
+            mainWindow.contentView.removeChildView(collectionView);
         }
         if (headerView && !headerView.webContents.isDestroyed()) {
             headerView.webContents.send('collection:state', collectionVisible);
@@ -988,13 +996,13 @@ async function init() {
         feedVisible = !feedVisible;
         if (feedVisible) {
             closeCollection(); closeSearch();
-            mainWindow.addBrowserView(feedView);
-            mainWindow.setTopBrowserView(headerView);
-            mainWindow.setTopBrowserView(playerView);
+            mainWindow.contentView.addChildView(feedView);
+            mainWindow.contentView.addChildView(headerView);
+            mainWindow.contentView.addChildView(playerView);
             adjustContentViews();
             feedView.webContents.send('feed:shown');
         } else {
-            mainWindow.removeBrowserView(feedView);
+            mainWindow.contentView.removeChildView(feedView);
         }
         if (headerView && !headerView.webContents.isDestroyed()) {
             headerView.webContents.send('feed:state', feedVisible);
@@ -2374,6 +2382,9 @@ async function init() {
     });
 
     // custom player is the single source of now-playing truth (discord + last.fm)
+    ipcMain.on('player:copy-link', (_e, url: unknown) => {
+        if (typeof url === 'string' && url.startsWith('https://')) clipboard.writeText(url);
+    });
     ipcMain.on('player:seek-frac', (_e, frac: unknown) => {
         if (playerView && !playerView.webContents.isDestroyed()) {
             playerView.webContents.send('player:seek-frac', Number(frac) || 0);
@@ -2586,9 +2597,9 @@ async function init() {
 
     // --- tabs ---------------------------------------------------------------
 
-    // build a content BrowserView (muted, sandboxed, our preload) for a tab
-    function makeContentView(): BrowserView {
-        const v = new BrowserView({
+    // build a content view (muted, sandboxed, our preload) for a tab
+    function makeContentView(): WebContentsView {
+        const v = new WebContentsView({
             webPreferences: {
                 nodeIntegration: false,
                 contextIsolation: true,
@@ -2605,7 +2616,7 @@ async function init() {
     }
 
     // attach nav / open-in-new / theme / context-menu / devtools handlers to a tab
-    function wireContentView(view: BrowserView): void {
+    function wireContentView(view: WebContentsView): void {
         const wc = view.webContents;
         const isActive = () => contentView && !wc.isDestroyed() && wc.id === contentView.webContents.id;
 
@@ -2786,13 +2797,13 @@ async function init() {
         activeTabId = id;
         contentView = tab.view;
         if (prev && prev !== tab.view && !prev.webContents.isDestroyed()) {
-            try { mainWindow.removeBrowserView(prev); } catch { /* already gone */ }
+            try { mainWindow.contentView.removeChildView(prev); } catch { /* already gone */ }
         }
-        mainWindow.addBrowserView(tab.view);
-        if (collectionVisible && collectionView) mainWindow.setTopBrowserView(collectionView);
-        if (feedVisible && feedView) mainWindow.setTopBrowserView(feedView);
-        mainWindow.setTopBrowserView(headerView);
-        mainWindow.setTopBrowserView(playerView);
+        mainWindow.contentView.addChildView(tab.view);
+        if (collectionVisible && collectionView) mainWindow.contentView.addChildView(collectionView);
+        if (feedVisible && feedView) mainWindow.contentView.addChildView(feedView);
+        mainWindow.contentView.addChildView(headerView);
+        mainWindow.contentView.addChildView(playerView);
         adjustContentViews();
         pushUrl();
         sendTabsState();
@@ -2820,8 +2831,8 @@ async function init() {
         else if (wasActive) setActiveTab(tabs[Math.min(idx, tabs.length - 1)].id);
         else sendTabsState();
         if (!tab.view.webContents.isDestroyed()) {
-            try { mainWindow.removeBrowserView(tab.view); } catch { /* already gone */ }
-            try { (tab.view.webContents as any).destroy?.(); } catch { /* noop */ }
+            try { mainWindow.contentView.removeChildView(tab.view); } catch { /* already gone */ }
+            try { tab.view.webContents.close(); } catch { /* noop */ }
         }
     }
 

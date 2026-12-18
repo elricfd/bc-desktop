@@ -1,4 +1,4 @@
-import { ipcRenderer, clipboard } from 'electron';
+import { ipcRenderer } from 'electron';
 import { Queue } from './queue';
 import type {
     StreamPayload,
@@ -370,7 +370,8 @@ elArt.addEventListener('click', async () => navigate(await ensurePageUrl(queue.c
 elArtist.addEventListener('click', async () => { await ensurePageUrl(queue.current()); navigate(artistUrlOf(queue.current())); });
 
 // right click anything in now playing area to copy link
-const copyLink = (url: string) => { if (url.startsWith('https://')) { clipboard.writeText(url); flashCopied(); } };
+// main owns the clipboard: electron 44 removed the module from renderers
+const copyLink = (url: string) => { if (url.startsWith('https://')) { ipcRenderer.send('player:copy-link', url); flashCopied(); } };
 elTitle.addEventListener('contextmenu', (e) => { e.preventDefault(); copyLink(albumUrlOf(queue.current())); });
 elArt.addEventListener('contextmenu', (e) => { e.preventDefault(); copyLink(albumUrlOf(queue.current())); });
 elArtist.addEventListener('contextmenu', (e) => { e.preventDefault(); copyLink(artistUrlOf(queue.current())); });
