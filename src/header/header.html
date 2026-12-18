@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <title>Bandcamp</title>
+    <script>require('../shared/theme.js');</script>
     <style>
         @font-face {
             font-family: 'Helvetica Neue CDN';
@@ -14,8 +15,8 @@
         body {
             margin: 0;
             padding: 0;
-            background-color: #121415;
-            color: #888;
+            background-color: var(--deep);
+            color: var(--sub);
             font-family: -apple-system, "Helvetica Neue CDN", "Helvetica Neue", "Segoe UI", Arial, sans-serif;
             -webkit-app-region: drag;
             display: flex;
@@ -23,7 +24,7 @@
             align-items: center;
             height: 40px;
             box-sizing: border-box;
-            border-bottom: 1px solid #1e2224;
+            border-bottom: 1px solid var(--line-soft);
             user-select: none;
         }
 
@@ -58,24 +59,26 @@
         .url-bar {
             box-sizing: border-box;
             width: 100%; height: 26px; margin: 0;
-            background: #1b1e1f; border: 1px solid #2a2e30; border-radius: 13px;
-            color: #cfcac2; font-size: 12px; padding: 0 34px 0 12px; outline: none;
+            background: var(--bar); border: 1px solid var(--line); border-radius: 3px;
+            color: var(--text2); font-size: 12px; padding: 0 34px 0 10px; outline: none;
             font-family: inherit;
         }
-        .url-bar:focus { border-color: #1da0c3; color: #fff; }
-        .url-bar::selection { background: #1da0c3; color: #fff; }
+        .url-bar::placeholder { color: var(--sub); }
+        .url-bar:focus { border-color: var(--accent); color: var(--strong); }
+        .url-bar::selection { background: var(--accent); color: var(--on-accent); }
+        /* refresh button lives inside the url bar, on its right */
         #btn-reload {
             position: absolute; right: 3px; top: 50%; transform: translateY(-50%);
-            width: 26px; height: 22px; border-radius: 11px;
+            width: 26px; height: 20px; border-radius: 2px;
         }
 
         button {
             background: transparent;
             border: none;
-            color: #888;
+            color: var(--sub);
             width: 34px;
             height: 30px;
-            border-radius: 4px;
+            border-radius: 3px;
             cursor: pointer;
             display: flex;
             align-items: center;
@@ -85,33 +88,34 @@
         }
 
         button:hover {
-            background: #24282a;
-            color: #fff;
+            background: var(--btn);
+            color: var(--strong);
         }
+        button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
         #btn-home { display: none; }
 
         .polygon-logo {
             width: 22px;
             height: auto;
-            fill: #736b5e;
+            fill: var(--sub);
             transition: fill 0.15s ease;
         }
 
         #btn-home:hover .polygon-logo {
-            fill: #ffffff;
+            fill: var(--strong);
         }
 
         .window-controls button.control {
             width: 46px;
             height: 40px;
             border-radius: 0;
-            color: #888;
+            color: var(--sub);
         }
 
         .window-controls button.control:hover {
-            background-color: rgba(255, 255, 255, 0.08);
-            color: #ffffff;
+            background-color: var(--tint);
+            color: var(--strong);
         }
 
         .window-controls button.close:hover {
@@ -121,7 +125,7 @@
 
         body.nohover .window-controls button:hover {
             background-color: transparent !important;
-            color: #888 !important;
+            color: var(--sub) !important;
         }
 
         .tabs {
@@ -131,16 +135,17 @@
         }
         .tab {
             display: flex; align-items: center; gap: 6px; max-width: 160px; height: 26px;
-            padding: 0 5px 0 10px; background: #1b1e1f; border: 1px solid #2a2e30;
-            border-radius: 6px; color: #b7b2a8; font-size: 11px; cursor: pointer; flex-shrink: 1; min-width: 0;
+            padding: 0 5px 0 10px; background: var(--bar); border: 1px solid var(--line);
+            border-radius: 3px; color: var(--muted); font-size: 11px; cursor: pointer; flex-shrink: 1; min-width: 0;
         }
-        .tab.active { background: #24282a; color: #fff; border-color: #1da0c3; }
+        .tab:hover { color: var(--text); }
+        .tab.active { background: var(--btn); color: var(--strong); border-color: var(--accent); }
         .tab .tt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .tab .tx {
             width: 16px; height: 16px; flex-shrink: 0; display: flex; align-items: center;
-            justify-content: center; border-radius: 3px; color: #888; font-size: 10px;
+            justify-content: center; border-radius: 2px; color: var(--sub); font-size: 10px;
         }
-        .tab .tx:hover { background: rgba(255,255,255,.14); color: #fff; }
+        .tab .tx:hover { background: var(--line); color: var(--strong); }
     </style>
 </head>
 <body>
@@ -224,19 +229,19 @@
 
     const btnCollection = document.getElementById('btn-collection');
     btnCollection.onclick = () => ipcRenderer.send('collection:toggle');
-    ipcRenderer.on('collection:state', (_e, open) => { btnCollection.style.color = open ? '#1da0c3' : ''; });
+    ipcRenderer.on('collection:state', (_e, open) => { btnCollection.style.color = open ? 'var(--accent)' : ''; });
 
     const btnFeed = document.getElementById('btn-feed');
     btnFeed.onclick = () => ipcRenderer.send('feed:toggle');
-    ipcRenderer.on('feed:state', (_e, open) => { btnFeed.style.color = open ? '#1da0c3' : ''; });
+    ipcRenderer.on('feed:state', (_e, open) => { btnFeed.style.color = open ? 'var(--accent)' : ''; });
 
     const btnDownloads = document.getElementById('btn-downloads');
     btnDownloads.onclick = () => ipcRenderer.send('downloads:toggle');
-    ipcRenderer.on('downloads:state', (_e, open) => { btnDownloads.style.color = open ? '#1da0c3' : ''; });
+    ipcRenderer.on('downloads:state', (_e, open) => { btnDownloads.style.color = open ? 'var(--accent)' : ''; });
 
     const btnGsearch = document.getElementById('btn-gsearch');
     btnGsearch.onclick = () => ipcRenderer.send('gsearch:toggle');
-    ipcRenderer.on('gsearch:state', (_e, open) => { btnGsearch.style.color = open ? '#1da0c3' : ''; });
+    ipcRenderer.on('gsearch:state', (_e, open) => { btnGsearch.style.color = open ? 'var(--accent)' : ''; });
 
     // window bar customization (settings): show/hide individual controls
     function applyHeaderButtons(cfg) {

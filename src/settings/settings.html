@@ -1,227 +1,304 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta charset="utf-8">
-    <title>Bandcamp</title>
+    <title>Settings</title>
+    <script>try { require('../shared/theme.js'); } catch (e) { /* the bridge check below reports it */ }</script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
-        ::-webkit-scrollbar { width: 0; height: 0; display: none; }
+        html, body { height: 100%; }
         body {
-            background: #181a1b; color: #fff;
+            background: var(--bg); color: var(--text);
             font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Roboto, sans-serif;
-            font-size: 13px;
+            font-size: 13px; overflow: hidden;
+            display: flex; flex-direction: column;
+            /* ctrl+a used to select the whole chrome (incl the close btn); only let inputs be selected */
             user-select: none;
         }
         input { user-select: text; }
+        button, select, .toggle, .seg label { cursor: pointer; }
+        button:disabled { cursor: not-allowed; }
+        :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+        /* our own titlebar so the native (windows) close btn can't stick highlighted */
         .titlebar {
-            -webkit-app-region: drag;
+            -webkit-app-region: drag; flex-shrink: 0;
             display: flex; align-items: center; justify-content: space-between;
-            height: 36px; padding: 0 6px 0 14px; background: #121415; border-bottom: 1px solid #1e2224;
-            position: sticky; top: 0; z-index: 10;
+            height: 36px; padding: 0 6px 0 14px; background: var(--deep);
         }
-        .titlebar .title { font-size: 12px; color: #9a968e; }
-        .titlebar .winclose {
+        .titlebar h1 { font-size: 12px; font-weight: 400; color: var(--muted); }
+        .winclose {
             -webkit-app-region: no-drag;
-            width: 34px; height: 26px; margin: 0; padding: 0; border-radius: 4px;
-            background: transparent; color: #888; font-size: 13px; line-height: 1;
-            display: flex; align-items: center; justify-content: center; cursor: pointer;
+            width: 34px; height: 26px; border: none; border-radius: 3px;
+            background: transparent; color: var(--sub); font-size: 13px; line-height: 1;
+            display: flex; align-items: center; justify-content: center;
         }
-        .titlebar .winclose:hover { background: #e81123; color: #fff; }
+        .winclose:hover { background: #e81123; color: #fff; }
+        /* mac: frameless windows have ~10px rounded corners; a boxy hover in that
+           corner clashes, so use a small inset circle instead */
         body.mac .titlebar .winclose { width: 22px; height: 22px; margin-right: 4px; border-radius: 50%; font-size: 12px; }
-        .body { padding: 22px; }
-        h1 { font-size: 16px; margin-bottom: 4px; }
-        .hint { color: #848079; font-size: 11px; margin-bottom: 18px; line-height: 1.5; }
-        .hint.tight { margin: 5px 0 0; line-height: 1.4; }
-        .divider { height: 1px; background: #2a2e30; margin: 16px -16px; }
-        .grp { font-size: 10px; letter-spacing: .07em; text-transform: uppercase; color: #6f6b64; margin: 0 0 10px; }
-        .hint code { color: #b7b2a8; background: #121415; padding: 1px 4px; border-radius: 3px; }
-        .section { border: 1px solid #2a2e30; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
-        .section h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: #9a968e; margin-bottom: 12px; }
-        label { display: block; font-size: 11px; color: #fff; margin: 10px 0 4px; }
-        input[type="text"], input[type="password"], input[type="number"] {
-            width: 100%; background: #121415; border: 1px solid #2a2e30; border-radius: 5px;
-            color: #e8e6e3; padding: 8px 10px; font-size: 12px;
+
+        /* tab strip: underline marks the open tab, so it reads without color too */
+        .tabs {
+            flex-shrink: 0; display: flex; gap: 2px; padding: 0 12px;
+            background: var(--deep); border-bottom: 1px solid var(--line);
         }
-        input:focus { outline: none; border-color: #1da0c3; }
-        .row { display: flex; align-items: center; justify-content: space-between; }
-        button {
-            background: #1da0c3; color: #fff; border: none; border-radius: 5px;
-            padding: 8px 14px; font-size: 12px; cursor: pointer; margin-top: 14px;
+        .tab {
+            background: none; border: none; border-bottom: 2px solid transparent; margin-bottom: -1px;
+            padding: 9px 10px 8px; font: inherit; font-size: 12px; color: var(--muted);
         }
-        button:hover { filter: brightness(1.1); }
-        button.ghost { background: #24282a; }
-        .toggle { display: flex; align-items: center; gap: 8px; cursor: pointer; }
-        .status { font-size: 11px; margin-top: 8px; min-height: 14px; }
-        .ok { color: #5fb878; } .err { color: #d66; }
-        .wb-lists { display: flex; gap: 16px; margin-top: 10px; }
-        .wb-col { flex: 1; border: 1px solid #2a2e30; border-radius: 6px; padding: 8px; background: #121415; min-height: 120px; }
-        .wb-col h3 { font-size: 11px; color: #9a968e; margin-bottom: 8px; text-transform: uppercase; text-align: center; }
+        .tab:hover { color: var(--strong); }
+        .tab:active { color: var(--text); }
+        .tab[aria-selected="true"] { color: var(--strong); border-bottom-color: var(--accent); }
+
+        .panels {
+            flex: 1; overflow-y: auto; padding: 20px 22px 24px;
+            scrollbar-width: thin; scrollbar-color: var(--scroll) transparent;
+        }
+        #fatal:empty { display: none; }
+        #fatal { margin-bottom: 14px; }
+
+        /* sub-heading inside a tab: whitespace only, no box or rule */
+        .grp { font-size: 13px; font-weight: 600; color: var(--strong); margin-bottom: 10px; }
+        .grp:not(:first-child) { margin-top: 26px; }
+
+        .lbl { display: block; font-size: 12px; color: var(--text); margin: 12px 0 5px; }
+        .lbl.first, .grp + .lbl { margin-top: 0; }
+        input[type="text"], input[type="password"], input[type="number"], select {
+            width: 100%; background: var(--deep); border: 1px solid var(--line); border-radius: 3px;
+            color: var(--text); padding: 8px 10px; font: inherit; font-size: 12px;
+        }
+        input[type="text"]:focus, input[type="password"]:focus, input[type="number"]:focus, select:focus {
+            outline: none; border-color: var(--accent);
+        }
+        input[type="number"] { width: 80px; }
+        .toggle { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text); margin-top: 12px; }
+        .toggle.first, .grp + .toggle { margin-top: 0; }
+        .toggle input { accent-color: var(--accent); width: 14px; height: 14px; flex-shrink: 0; }
+        .row { display: flex; align-items: center; gap: 8px; }
+        .row.spread { justify-content: space-between; }
+        .row > input[type="text"] { flex: 1; min-width: 0; }
+        .unit { font-size: 12px; color: var(--muted); }
+        /* literal tokens to type into the format fields, so monospace */
+        .legend { margin-top: 6px; font: 11px ui-monospace, Consolas, monospace; color: var(--muted); user-select: text; }
+
+        .act {
+            background: var(--accent-fill); color: var(--on-accent); border: 1px solid var(--accent-fill);
+            border-radius: 3px; padding: 7px 14px; font: inherit; font-size: 12px; white-space: nowrap;
+        }
+        .act:hover { background: var(--strong); border-color: var(--strong); }
+        .act:active { opacity: .85; }
+        .act:disabled { opacity: .5; }
+        .act.ghost { background: var(--btn); color: var(--text); border-color: var(--line); }
+        .act.ghost:hover { border-color: var(--sub); color: var(--strong); }
+        .act.ghost:active { background: var(--line); }
+        .act.mark { border-color: var(--accent); color: var(--strong); }
+
+        .status { font-size: 12px; color: var(--muted); min-height: 16px; margin-top: 8px; }
+        .status.inline { margin: 0; min-height: 0; }
+        .status:not(.inline):empty { display: none; }
+        .ok { color: var(--ok); } .err { color: var(--err); }
+
+        /* theme picker: three radios drawn as one segmented control */
+        fieldset { border: none; }
+        legend { padding: 0; }
+        .seg { display: flex; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; background: var(--deep); }
+        .seg label { flex: 1; position: relative; }
+        .seg label + label { border-left: 1px solid var(--line); }
+        .seg input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+        .seg span { display: block; padding: 8px 10px; font-size: 12px; text-align: center; color: var(--muted); border-bottom: 2px solid transparent; }
+        .seg label:hover span { color: var(--strong); }
+        .seg input:checked + span { background: var(--btn); color: var(--strong); border-bottom-color: var(--accent); }
+        .seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+        .tag-grid { margin: 10px 0 0 22px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
+        .tag-grid .toggle { margin: 0; }
+        .dim { opacity: .4; }
+
+        .wb-lists { display: flex; gap: 14px; }
+        .wb-col { flex: 1; min-width: 0; }
+        .wb-col h3 { font-size: 12px; font-weight: 400; color: var(--muted); margin-bottom: 8px; }
+        .wb-list { min-height: 34px; }
+        .wb-none { font-size: 12px; color: var(--muted); padding: 7px 0; }
         .wb-item {
-            display: flex; align-items: center; gap: 10px; padding: 8px 10px;
-            background: #1b1e1f; border: 1px solid #2a2e30; border-radius: 4px;
-            margin-bottom: 6px; cursor: pointer; user-select: none; color: #cfcac2;
-            transition: all 0.15s ease;
+            display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px;
+            background: var(--bar); border: 1px solid var(--line); border-radius: 3px;
+            margin-bottom: 6px; color: var(--text2); font: inherit; font-size: 12px; text-align: left;
         }
-        .wb-item:hover { border-color: #1da0c3; background: #24282a; color: #fff; }
-        .wb-item svg { width: 16px; height: 16px; }
+        .wb-item:hover { border-color: var(--sub); color: var(--strong); }
+        .wb-item:active { background: var(--btn); }
+        .wb-item svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+        .kbrow { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; font-size: 12px; }
+        .kbrow:first-child { margin-top: 0; }
+        .kbrow .kb { min-width: 130px; }
+        .kb.unbound { color: var(--muted); }
+
+        .footer {
+            flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; gap: 12px;
+            padding: 12px 22px; border-top: 1px solid var(--line);
+        }
     </style>
 </head>
 <body>
-    <div class="titlebar">
-        <span class="title">Settings</span>
-        <button class="winclose" id="winClose" title="Close" type="button">✕</button>
-    </div>
-    <div class="body">
-    <h1 style="margin-bottom:16px;">Settings</h1>
-    <div class="status err" id="fatal"></div>
+    <header class="titlebar">
+        <h1>Settings</h1>
+        <button class="winclose" id="winClose" title="Close" aria-label="Close settings" type="button"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></button>
+    </header>
 
-    <div class="section">
-        <h2>Last.fm Scrobbling</h2>
-        <div class="row">
-            <label class="toggle" style="margin:0;"><input type="checkbox" id="lfmEnabled"> Enable scrobbling</label>
-            <span id="lfmUser" class="status" style="margin:0;"></span>
-        </div>
-        <div class="divider"></div>
-        <div class="grp">Account</div>
-        <label style="margin-top:0;">API key</label>
-        <input type="text" id="apiKey" autocomplete="off">
-        <label>Shared secret</label>
-        <input type="password" id="apiSecret" autocomplete="off">
-        <div class="row"><button id="btnConnect">Connect account</button></div>
-        <div class="status" id="lfmStatus"></div>
-        <div class="divider"></div>
-        <div class="grp">Rules</div>
-        <label style="margin-top:0;">Minimum track length</label>
-        <div class="row" style="justify-content:flex-start;gap:8px;margin-top:2px;">
-            <input type="number" id="minScrobbleLen" min="0" max="30" step="1" style="width:80px;" autocomplete="off">
-            <span style="font-size:11px;color:#848079;">seconds</span>
-        </div>
-        <div class="hint tight">Shorter tracks are skipped. 0 scrobbles everything.</div>
-    </div>
+    <nav class="tabs" role="tablist" aria-label="Settings sections">
+        <button class="tab" role="tab" type="button" id="tab-general" aria-controls="panel-general" aria-selected="true">General</button>
+        <button class="tab" role="tab" type="button" id="tab-appearance" aria-controls="panel-appearance" aria-selected="false" tabindex="-1">Appearance</button>
+        <button class="tab" role="tab" type="button" id="tab-keybinds" aria-controls="panel-keybinds" aria-selected="false" tabindex="-1">Keybinds</button>
+        <button class="tab" role="tab" type="button" id="tab-services" aria-controls="panel-services" aria-selected="false" tabindex="-1">Services</button>
+        <button class="tab" role="tab" type="button" id="tab-downloads" aria-controls="panel-downloads" aria-selected="false" tabindex="-1">Downloads</button>
+    </nav>
 
-    <div class="section">
-        <h2>Discord Rich Presence</h2>
-        <label class="toggle"><input type="checkbox" id="discordEnabled"> Show what I'm listening to</label>
-        <label class="toggle" style="margin-top:10px;"><input type="checkbox" id="dOptPaused"> Keep showing while paused</label>
-        <div class="hint tight">Shows the track, artist, album and cover.</div>
-        <div class="divider"></div>
-        <div class="grp">Own Discord app</div>
-        <label style="margin-top:0;">Application ID</label>
-        <input type="text" id="discordClientId" placeholder="optional" autocomplete="off">
-        <div class="hint tight">Leave blank to use the built-in app.</div>
-    </div>
+    <main class="panels" id="panels">
+        <div class="status err" id="fatal" role="alert"></div>
 
-    <div class="section">
-        <h2>General</h2>
-            <label class="toggle"><input type="checkbox" id="closeToTray"> Close to tray instead of quitting</label>
-            <label class="toggle" style="margin-top:12px;"><input type="checkbox" id="autoLoadCollection"> Load collection on startup</label>
-            <label class="toggle" style="margin-top:12px;"><input type="checkbox" id="gridHeaders"> Group headers in the collection grid</label>
-            <label class="toggle" style="margin-top:12px;"><input type="checkbox" id="darkMode"> Dark mode</label>
-            <label class="toggle" style="margin-top:12px;"><input type="checkbox" id="noDarkArtistPages"> Keep artist pages in their own theme</label>
-    </div>
+        <section class="panel" role="tabpanel" id="panel-general" aria-labelledby="tab-general">
+            <label class="toggle first"><input type="checkbox" id="closeToTray"> Close to tray instead of quitting</label>
+            <label class="toggle"><input type="checkbox" id="autoLoadCollection"> Load collection on startup</label>
 
-    <div class="section">
-        <h2>Window Bar</h2>
-        <div class="hint" style="margin-bottom:0;">Click a button to move it between the lists.</div>
-        <div class="wb-lists">
-            <div class="wb-col" id="wb-enabled">
-                <h3>Enabled</h3>
+            <h2 class="grp">Release cache</h2>
+            <label class="toggle"><input type="checkbox" id="cacheReleases"> Keep release data on this computer</label>
+            <label class="lbl" for="cacheDir">Location</label>
+            <div class="row">
+                <input type="text" id="cacheDir" readonly>
+                <button id="btnCacheDir" class="act ghost" type="button">Change…</button>
             </div>
-            <div class="wb-col" id="wb-disabled">
-                <h3>Disabled</h3>
+            <div class="status" id="cacheSize"></div>
+
+            <h2 class="grp">Local files</h2>
+            <label class="toggle"><input type="checkbox" id="musicFolderScan"> Scan a music folder automatically</label>
+            <div id="musicFolderOpts">
+                <label class="lbl" for="musicFolder">Folder</label>
+                <div class="row">
+                    <input type="text" id="musicFolder" readonly placeholder="no folder selected">
+                    <button id="btnMusicFolder" class="act ghost" type="button">Change…</button>
+                    <button id="btnScanNow" class="act ghost" type="button">Scan now</button>
+                </div>
+                <div class="status" id="scanStatus" role="status"></div>
             </div>
-        </div>
-    </div>
 
-    <div class="section">
-        <h2>Keybinds</h2>
-        <div class="hint" style="margin-bottom:12px;">Esc/Backspace - remove keybind. Combinations need Ctrl/Alt.</div>
-        <div class="row" style="margin-top:6px;"><span style="font-size:12px;color:#fff;">Collection</span><button class="ghost kb" id="kbCollection" style="margin:0;min-width:130px;"></button></div>
-        <div class="row" style="margin-top:8px;"><span style="font-size:12px;color:#fff;">Feed</span><button class="ghost kb" id="kbFeed" style="margin:0;min-width:130px;"></button></div>
-        <div class="row" style="margin-top:8px;"><span style="font-size:12px;color:#fff;">Homepage</span><button class="ghost kb" id="kbHome" style="margin:0;min-width:130px;"></button></div>
-        <div class="row" style="margin-top:8px;"><span style="font-size:12px;color:#fff;">Downloads</span><button class="ghost kb" id="kbDownloads" style="margin:0;min-width:130px;"></button></div>
-        <div class="row" style="margin-top:8px;"><span style="font-size:12px;color:#fff;">Search</span><button class="ghost kb" id="kbSearch" style="margin:0;min-width:130px;"></button></div>
-    </div>
-
-    <div class="section">
-        <h2>Storage</h2>
-        <div class="grp">Downloads</div>
-        <label style="margin-top:0;">Location</label>
-        <div class="row" style="gap:8px;margin-top:2px;">
-            <input type="text" id="downloadDir" readonly style="flex:1;" title="where purchased downloads are saved">
-            <button id="btnDownloadDir" class="ghost" style="margin-top:0;white-space:nowrap;">Change…</button>
-        </div>
-        <label style="margin-top:12px;">Filename format</label>
-        <input type="text" id="fileNameFmt" placeholder="{tracknum} {artist} - {title}" autocomplete="off">
-        <label style="margin-top:10px;">Folder format</label>
-        <input type="text" id="folderNameFmt" placeholder="{artist}/{album}" autocomplete="off">
-        <div class="hint tight">{artist} {albumartist} {album} {title} {tracknum} {year}</div>
-        <div class="divider"></div>
-        <div class="grp">Tags</div>
-        <label class="toggle" style="margin-top:0;"><input type="checkbox" id="modifyTags"> Write ID3 tags to stream downloads</label>
-        <div id="tagOpts" style="margin:8px 0 0 24px;display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;">
-            <label class="toggle" style="margin:0;"><input type="checkbox" id="tagTitle"> title</label>
-            <label class="toggle" style="margin:0;"><input type="checkbox" id="tagArtist"> artist</label>
-            <label class="toggle" style="margin:0;"><input type="checkbox" id="tagAlbumArtist"> album artist</label>
-            <label class="toggle" style="margin:0;"><input type="checkbox" id="tagAlbum"> album</label>
-            <label class="toggle" style="margin:0;"><input type="checkbox" id="tagYear"> year</label>
-            <label class="toggle" style="margin:0;"><input type="checkbox" id="tagTrackNum"> track number</label>
-            <label class="toggle" style="margin:0;"><input type="checkbox" id="tagLyrics"> lyrics (when published)</label>
-        </div>
-        <label class="toggle" style="margin-top:12px;"><input type="checkbox" id="coverInTags"> Embed cover art in the tags</label>
-        <label class="toggle" style="margin-top:10px;"><input type="checkbox" id="coverInFolder"> Save cover art in the folder</label>
-        <label style="margin-top:10px;">Cover art filename</label>
-        <input type="text" id="coverNameFmt" placeholder="cover" autocomplete="off">
-        <label style="margin-top:10px;">Playlist filename</label>
-        <input type="text" id="playlistNameFmt" placeholder="{album}" autocomplete="off">
-        <div class="divider"></div>
-        <div class="grp">Release cache</div>
-        <label class="toggle" style="margin-top:0;"><input type="checkbox" id="cacheReleases"> Keep release data on this computer</label>
-        <div class="hint tight">Covers, tracklists and album info. Never audio.</div>
-        <label style="margin-top:10px;">Location</label>
-        <div class="row" style="gap:8px;margin-top:2px;">
-            <input type="text" id="cacheDir" readonly style="flex:1;" title="where cached covers are stored">
-            <button id="btnCacheDir" class="ghost" style="margin-top:0;white-space:nowrap;">Change…</button>
-        </div>
-        <div class="hint tight" id="cacheSize"></div>
-        <div class="divider"></div>
-        <div class="grp">Local files</div>
-        <label class="toggle" style="margin-top:0;"><input type="checkbox" id="musicFolderScan"> Scan a music folder automatically</label>
-        <div id="musicFolderOpts" style="margin-top:8px;">
-            <div class="row" style="gap:8px;margin-top:2px;">
-                <input type="text" id="musicFolder" readonly style="flex:1;" placeholder="no folder selected" title="folder scanned for audio files">
-                <button id="btnMusicFolder" class="ghost" style="margin-top:0;white-space:nowrap;">Change…</button>
-                <button id="btnScanNow" class="ghost" style="margin-top:0;white-space:nowrap;">Scan now</button>
+            <h2 class="grp">Updates</h2>
+            <div class="row">
+                <span class="status inline" id="appVersion" style="flex:1;">Reading version…</span>
+                <button id="btnInstallUpdate" class="act ghost mark" type="button" style="display:none;">Restart &amp; install</button>
+                <button id="btnCheckUpdates" class="act ghost" type="button">Check for updates</button>
             </div>
-            <div class="hint tight" id="scanStatus">Scanned at startup and on save. Files removed from the folder leave your collection.</div>
-        </div>
-        <div class="divider"></div>
-        <div class="grp">Playlist file</div>
-        <label style="margin-top:0;">Format for stream downloads</label>
-        <select id="dlPlaylistFormat" style="width:100%;background:#121415;border:1px solid #2a2e30;border-radius:5px;color:#e8e6e3;padding:8px 10px;font-size:12px;">
-            <option value="m3u">m3u</option>
-            <option value="pls">pls</option>
-            <option value="wpl">wpl</option>
-            <option value="zpl">zpl</option>
-            <option value="none">none</option>
-        </select>
-        <div class="hint" style="margin:6px 0 0;">written next to the tracks when downloading a release's mp3-128 streams (release-page button, right-click menu, or the ⤓ on wishlist items).</div>
-    </div>
+            <div class="status" id="updStatus" role="status"></div>
+        </section>
 
-    <div class="section">
-        <h2>About</h2>
-        <div class="row" style="gap:8px;align-items:center;">
-            <span class="hint" id="appVersion" style="flex:1;margin:0;">version …</span>
-            <button id="btnInstallUpdate" class="ghost" style="margin-top:0;white-space:nowrap;display:none;border-color:#1da0c3;color:#1da0c3;">Restart &amp; install</button>
-            <button id="btnCheckUpdates" class="ghost" style="margin-top:0;white-space:nowrap;">Check for updates</button>
-        </div>
-        <div class="hint" id="updStatus" style="margin:6px 0 0;"></div>
-    </div>
+        <section class="panel" role="tabpanel" id="panel-appearance" aria-labelledby="tab-appearance" hidden>
+            <fieldset>
+                <legend class="lbl first">Theme</legend>
+                <div class="seg">
+                    <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+                    <label><input type="radio" name="theme" value="oled"><span>OLED</span></label>
+                    <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+                </div>
+            </fieldset>
+            <label class="toggle"><input type="checkbox" id="noDarkArtistPages"> Keep artist pages in their own theme</label>
+            <label class="toggle"><input type="checkbox" id="gridHeaders"> Group headers in the collection grid</label>
 
-    <button id="btnSave" disabled title="loading settings…">Save</button>
-    <span class="status" id="saveStatus" style="margin-left:10px;"></span>
-    </div>
-    <!-- /.body -->
+            <h2 class="grp">Window bar</h2>
+            <div class="wb-lists">
+                <div class="wb-col">
+                    <h3 id="wbEnabledLbl">Enabled</h3>
+                    <div class="wb-list" id="wb-enabled" role="group" aria-labelledby="wbEnabledLbl"></div>
+                </div>
+                <div class="wb-col">
+                    <h3 id="wbDisabledLbl">Disabled</h3>
+                    <div class="wb-list" id="wb-disabled" role="group" aria-labelledby="wbDisabledLbl"></div>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel" role="tabpanel" id="panel-keybinds" aria-labelledby="tab-keybinds" hidden>
+            <div class="kbrow"><span id="kbCollectionLbl">Collection</span><button class="act ghost kb" id="kbCollection" type="button" aria-labelledby="kbCollectionLbl kbCollection"></button></div>
+            <div class="kbrow"><span id="kbFeedLbl">Feed</span><button class="act ghost kb" id="kbFeed" type="button" aria-labelledby="kbFeedLbl kbFeed"></button></div>
+            <div class="kbrow"><span id="kbHomeLbl">Homepage</span><button class="act ghost kb" id="kbHome" type="button" aria-labelledby="kbHomeLbl kbHome"></button></div>
+            <div class="kbrow"><span id="kbDownloadsLbl">Downloads</span><button class="act ghost kb" id="kbDownloads" type="button" aria-labelledby="kbDownloadsLbl kbDownloads"></button></div>
+            <div class="kbrow"><span id="kbSearchLbl">Search</span><button class="act ghost kb" id="kbSearch" type="button" aria-labelledby="kbSearchLbl kbSearch"></button></div>
+        </section>
+
+        <section class="panel" role="tabpanel" id="panel-services" aria-labelledby="tab-services" hidden>
+            <h2 class="grp">Last.fm</h2>
+            <div class="row spread">
+                <label class="toggle first"><input type="checkbox" id="lfmEnabled"> Enable scrobbling</label>
+                <span id="lfmUser" class="status inline"></span>
+            </div>
+            <label class="lbl" for="apiKey">API key</label>
+            <input type="text" id="apiKey" autocomplete="off">
+            <label class="lbl" for="apiSecret">Shared secret</label>
+            <input type="password" id="apiSecret" autocomplete="off">
+            <div class="row" style="margin-top:12px;">
+                <button id="btnConnect" class="act" type="button">Connect account</button>
+                <span class="status inline" id="lfmStatus" role="status"></span>
+            </div>
+            <label class="lbl" for="minScrobbleLen">Minimum track length</label>
+            <div class="row">
+                <input type="number" id="minScrobbleLen" min="0" max="30" step="1" autocomplete="off">
+                <span class="unit">seconds</span>
+            </div>
+
+            <h2 class="grp">Discord</h2>
+            <label class="toggle first"><input type="checkbox" id="discordEnabled"> Show what I'm listening to</label>
+            <label class="toggle"><input type="checkbox" id="dOptPaused"> Keep showing while paused</label>
+            <label class="lbl" for="discordClientId">Application ID</label>
+            <input type="text" id="discordClientId" placeholder="optional" autocomplete="off">
+        </section>
+
+        <section class="panel" role="tabpanel" id="panel-downloads" aria-labelledby="tab-downloads" hidden>
+            <label class="lbl first" for="downloadDir">Location</label>
+            <div class="row">
+                <input type="text" id="downloadDir" readonly>
+                <button id="btnDownloadDir" class="act ghost" type="button">Change…</button>
+            </div>
+            <label class="lbl" for="fileNameFmt">Filename format</label>
+            <input type="text" id="fileNameFmt" placeholder="{tracknum} {artist} - {title}" autocomplete="off">
+            <label class="lbl" for="folderNameFmt">Folder format</label>
+            <input type="text" id="folderNameFmt" placeholder="{artist}/{album}" autocomplete="off">
+            <div class="legend">{artist} {albumartist} {album} {title} {tracknum} {year}</div>
+
+            <h2 class="grp">Tags</h2>
+            <label class="toggle"><input type="checkbox" id="modifyTags"> Write ID3 tags to stream downloads</label>
+            <div class="tag-grid" id="tagOpts">
+                <label class="toggle"><input type="checkbox" id="tagTitle"> title</label>
+                <label class="toggle"><input type="checkbox" id="tagArtist"> artist</label>
+                <label class="toggle"><input type="checkbox" id="tagAlbumArtist"> album artist</label>
+                <label class="toggle"><input type="checkbox" id="tagAlbum"> album</label>
+                <label class="toggle"><input type="checkbox" id="tagYear"> year</label>
+                <label class="toggle"><input type="checkbox" id="tagTrackNum"> track number</label>
+                <label class="toggle"><input type="checkbox" id="tagLyrics"> lyrics (when published)</label>
+            </div>
+
+            <h2 class="grp">Cover art</h2>
+            <label class="toggle"><input type="checkbox" id="coverInTags"> Embed cover art in the tags</label>
+            <label class="toggle"><input type="checkbox" id="coverInFolder"> Save cover art in the folder</label>
+            <label class="lbl" for="coverNameFmt">Filename</label>
+            <input type="text" id="coverNameFmt" placeholder="cover" autocomplete="off">
+
+            <h2 class="grp">Playlist file</h2>
+            <label class="lbl" for="playlistNameFmt">Filename</label>
+            <input type="text" id="playlistNameFmt" placeholder="{album}" autocomplete="off">
+            <label class="lbl" for="dlPlaylistFormat">Format for stream downloads</label>
+            <select id="dlPlaylistFormat">
+                <option value="m3u">m3u</option>
+                <option value="pls">pls</option>
+                <option value="wpl">wpl</option>
+                <option value="zpl">zpl</option>
+                <option value="none">none</option>
+            </select>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <span class="status inline" id="saveStatus" role="status"></span>
+        <button id="btnSave" class="act" type="button" disabled title="Loading settings">Save</button>
+    </footer>
 
     <script>
         let ipcRenderer;
@@ -229,13 +306,41 @@
             ipcRenderer = require('electron').ipcRenderer;
             ipcRenderer.send('settings:log', 'booted');
         } catch (e) {
-            document.getElementById('fatal').textContent =
-                'settings bridge unavailable (' + (e && e.message) + '). the window is not node-integrated.';
+            // only outside electron (file opened in a browser); save stays disabled
+            console.error('settings: no ipc', e);
         }
         const $ = (id) => document.getElementById(id);
         const log = (m) => { try { ipcRenderer && ipcRenderer.send('settings:log', m); } catch (e) {} };
 
-        // keybind capture: click a button, press the combo
+        // tabs: click or arrow keys; only the open tab sits in the tab order
+        const tabEls = Array.from(document.querySelectorAll('[role="tab"]'));
+        function selectTab(tab, focus) {
+            for (const t of tabEls) {
+                const on = t === tab;
+                t.setAttribute('aria-selected', String(on));
+                t.tabIndex = on ? 0 : -1;
+                $(t.getAttribute('aria-controls')).hidden = !on;
+            }
+            $('panels').scrollTop = 0;
+            if (focus) tab.focus();
+        }
+        tabEls.forEach((t, i) => {
+            t.addEventListener('click', () => selectTab(t, false));
+            t.addEventListener('keydown', (e) => {
+                const n = tabEls.length;
+                let j = -1;
+                if (e.key === 'ArrowRight') j = (i + 1) % n;
+                else if (e.key === 'ArrowLeft') j = (i - 1 + n) % n;
+                else if (e.key === 'Home') j = 0;
+                else if (e.key === 'End') j = n - 1;
+                if (j < 0) return;
+                e.preventDefault();
+                selectTab(tabEls[j], true);
+            });
+        });
+
+        // keybind capture: click a button, press the combo. stored as
+        // "Ctrl+Shift+X" strings matching main's accelOfInput format.
         const KB_DEFAULTS = { collection: 'Ctrl+Shift+C', feed: 'Ctrl+Shift+F', home: 'Ctrl+Shift+H', downloads: 'Ctrl+Shift+D', search: 'Ctrl+K' };
         const KB_IDS = { collection: 'kbCollection', feed: 'kbFeed', home: 'kbHome', downloads: 'kbDownloads', search: 'kbSearch' };
         let kbState = Object.assign({}, KB_DEFAULTS);
@@ -245,11 +350,12 @@
                 const b = $(KB_IDS[k]);
                 const unbound = kbState[k] === '';
                 b.textContent = kbRecording === k ? 'press keys…' : (unbound ? 'none' : (kbState[k] || KB_DEFAULTS[k]));
-                b.style.borderColor = kbRecording === k ? '#1da0c3' : '';
-                b.style.opacity = unbound && kbRecording !== k ? '.55' : '1';
+                b.classList.toggle('mark', kbRecording === k);
+                b.classList.toggle('unbound', unbound && kbRecording !== k);
             }
         }
         for (const k in KB_IDS) {
+            $(KB_IDS[k]).title = 'Click, then press a combination with Ctrl or Alt. Esc removes it.';
             $(KB_IDS[k]).addEventListener('click', () => { kbRecording = kbRecording === k ? null : k; kbRender(); });
         }
         document.addEventListener('keydown', (e) => {
@@ -278,16 +384,16 @@
         $('winClose').onclick = () => { try { ipcRenderer && ipcRenderer.send('settings:close'); } catch (e) {} };
 
         const wbIcons = {
-            home: `<svg viewBox="0 0 168 100" class="polygon-logo" aria-hidden="true"><path d="M113.88 98.17H0L53.18 0h113.88z" fill="currentColor"></path></svg>`,
-            back: `<svg viewBox="0 0 16 16"><path d="M10.5 3L5.5 8l5 5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-            forward: `<svg viewBox="0 0 16 16"><path d="M5.5 3L10.5 8l-5 5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-            newtab: `<svg viewBox="0 0 24 24" fill="none"><path d="M12 6V18M6 12H18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-            urlbar: `<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="2"/><path d="M4 12H20M12 4C14.5 6 14.5 18 12 20M12 4C9.5 6 9.5 18 12 20" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-            reload: `<svg viewBox="0 0 24 24" fill="none"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-            downloads: `<svg viewBox="0 0 24 24" fill="none"><path d="M12 4V15M12 15L7 10M12 15L17 10M5 20H19" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-            gsearch: `<svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="6" stroke="currentColor" stroke-width="2"/><path d="M20 20L15.5 15.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-            collection: `<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/></svg>`,
-            feed: `<svg viewBox="-3 0 19 19" fill="currentColor"><path d="M.926 12.818a1.403 1.403 0 1 1 0 1.984 1.402 1.402 0 0 1 0-1.984zm10.531 2.357a1.03 1.03 0 0 1-1.029-1.03 8.775 8.775 0 0 0-.694-3.438A8.826 8.826 0 0 0 1.591 5.31a1.03 1.03 0 1 1 0-2.059 10.817 10.817 0 0 1 4.24.857 10.893 10.893 0 0 1 3.463 2.334 10.867 10.867 0 0 1 3.19 7.703 1.027 1.027 0 0 1-1.027 1.029zm-4.538 0a1.03 1.03 0 0 1-1.029-1.03 4.297 4.297 0 0 0-4.299-4.298 1.03 1.03 0 0 1 0-2.059 6.362 6.362 0 0 1 5.857 3.883 6.298 6.298 0 0 1 .5 2.475 1.03 1.03 0 0 1-1.029 1.029z"/></svg>`
+            home: `<svg viewBox="0 0 168 100" aria-hidden="true"><path d="M113.88 98.17H0L53.18 0h113.88z" fill="currentColor"></path></svg>`,
+            back: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 3L5.5 8l5 5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+            forward: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3L10.5 8l-5 5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+            newtab: `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 6V18M6 12H18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+            urlbar: `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="2"/><path d="M4 12H20M12 4C14.5 6 14.5 18 12 20M12 4C9.5 6 9.5 18 12 20" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+            reload: `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+            downloads: `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4V15M12 15L7 10M12 15L17 10M5 20H19" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+            gsearch: `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6" stroke="currentColor" stroke-width="2"/><path d="M20 20L15.5 15.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+            collection: `<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/></svg>`,
+            feed: `<svg viewBox="-3 0 19 19" fill="currentColor" aria-hidden="true"><path d="M.926 12.818a1.403 1.403 0 1 1 0 1.984 1.402 1.402 0 0 1 0-1.984zm10.531 2.357a1.03 1.03 0 0 1-1.029-1.03 8.775 8.775 0 0 0-.694-3.438A8.826 8.826 0 0 0 1.591 5.31a1.03 1.03 0 1 1 0-2.059 10.817 10.817 0 0 1 4.24.857 10.893 10.893 0 0 1 3.463 2.334 10.867 10.867 0 0 1 3.19 7.703 1.027 1.027 0 0 1-1.027 1.029zm-4.538 0a1.03 1.03 0 0 1-1.029-1.03 4.297 4.297 0 0 0-4.299-4.298 1.03 1.03 0 0 1 0-2.059 6.362 6.362 0 0 1 5.857 3.883 6.298 6.298 0 0 1 .5 2.475 1.03 1.03 0 0 1-1.029 1.029z"/></svg>`
         };
 
         const wbLabels = {
@@ -295,25 +401,30 @@
         };
 
         let currentHbState = {};
+        let loaded = false; // nothing saves until the stored values are on screen
 
         function renderWbLists() {
-            const enabledList = $('wb-enabled');
-            const disabledList = $('wb-disabled');
-            enabledList.innerHTML = '<h3>Enabled</h3>';
-            disabledList.innerHTML = '<h3>Disabled</h3>';
+            const lists = { true: $('wb-enabled'), false: $('wb-disabled') };
+            lists.true.innerHTML = '';
+            lists.false.innerHTML = '';
 
             Object.keys(wbLabels).forEach(key => {
-                const item = document.createElement('div');
+                const on = !!currentHbState[key];
+                const item = document.createElement('button');
+                item.type = 'button';
                 item.className = 'wb-item';
+                item.title = on ? 'Disable' : 'Enable';
                 item.innerHTML = `${wbIcons[key]} <span>${wbLabels[key]}</span>`;
                 item.onclick = async () => {
                     currentHbState[key] = !currentHbState[key];
                     renderWbLists();
                     await persist();
                 };
-                if (currentHbState[key]) enabledList.appendChild(item);
-                else disabledList.appendChild(item);
+                lists[on].appendChild(item);
             });
+            for (const el of [lists.true, lists.false]) {
+                if (!el.children.length) el.innerHTML = '<div class="wb-none">None</div>';
+            }
         }
 
         async function refreshCacheInfo() {
@@ -327,6 +438,9 @@
             } catch (e) { /* leave blank */ }
         }
 
+        const themeRadio = (name) => document.querySelector('input[name="theme"][value="' + name + '"]');
+        const pickedTheme = () => (document.querySelector('input[name="theme"]:checked') || { value: 'dark' }).value;
+
         async function load() {
             if (!ipcRenderer) return;
             const s = await ipcRenderer.invoke('settings:get');
@@ -338,13 +452,13 @@
             const lst = s.lastfmStatus || {};
             if (!lst.ready) {
                 $('lfmStatus').textContent = 'not scrobbling: ' + (lst.reason || 'unknown');
-                $('lfmStatus').className = 'status err';
+                $('lfmStatus').className = 'status inline err';
             } else if (lst.last) {
                 $('lfmStatus').textContent = 'last submission: ' + lst.last.detail;
-                $('lfmStatus').className = lst.last.ok ? 'status ok' : 'status err';
+                $('lfmStatus').className = lst.last.ok ? 'status inline ok' : 'status inline err';
             } else {
                 $('lfmStatus').textContent = 'ready - nothing submitted yet this session.';
-                $('lfmStatus').className = 'status';
+                $('lfmStatus').className = 'status inline';
             }
             $('discordEnabled').checked = s.discordEnabled !== false;
             $('discordClientId').value = s.discordClientId || '';
@@ -370,10 +484,12 @@
             $('autoLoadCollection').checked = s.autoLoadCollection === true;
             $('cacheReleases').checked = s.cacheReleases === true;
             refreshCacheInfo();
-            $('darkMode').checked = s.theme !== 'light';
+            (themeRadio(s.theme) || themeRadio('dark')).checked = true; // dark by default
+            // stored setting is "apply dark to artist pages" (default off); the
+            // checkbox is the inverse ("disable…"), so it starts checked
             $('noDarkArtistPages').checked = s.darkArtistPages !== true;
             $('downloadDir').value = s.downloadDir || '';
-            if (lfm.username) { $('lfmUser').textContent = 'connected: ' + lfm.username; $('lfmUser').className = 'status ok'; }
+            if (lfm.username) { $('lfmUser').textContent = 'connected: ' + lfm.username; $('lfmUser').className = 'status inline ok'; }
             $('fileNameFmt').value = s.fileNameFmt || '{tracknum} {artist} - {title}';
             $('folderNameFmt').value = s.folderNameFmt || '{artist}/{album}';
             $('modifyTags').checked = s.modifyTags !== false;
@@ -385,18 +501,20 @@
             $('coverNameFmt').value = s.coverNameFmt || 'cover';
             $('playlistNameFmt').value = s.playlistNameFmt || '{album}';
             // the per-tag list only matters while tag writing is on
-            const syncTagOpts = () => { $('tagOpts').style.opacity = $('modifyTags').checked ? '1' : '.4'; };
+            const syncTagOpts = () => { $('tagOpts').classList.toggle('dim', !$('modifyTags').checked); };
             $('modifyTags').addEventListener('change', syncTagOpts);
             syncTagOpts();
             $('musicFolderScan').checked = s.musicFolderScan === true;
             $('musicFolder').value = s.musicFolder || '';
-            const syncScanOpts = () => { $('musicFolderOpts').style.opacity = $('musicFolderScan').checked ? '1' : '.4'; };
+            const syncScanOpts = () => { $('musicFolderOpts').classList.toggle('dim', !$('musicFolderScan').checked); };
             $('musicFolderScan').addEventListener('change', syncScanOpts);
             syncScanOpts();
+            loaded = true;
         }
 
         async function persist() {
             if (!ipcRenderer) return { ok: false, error: 'no bridge' };
+            if (!loaded) return { ok: false, error: 'settings not loaded yet' };
             return ipcRenderer.invoke('settings:save', {
                 lastfm: { apiKey: $('apiKey').value.trim(), apiSecret: $('apiSecret').value.trim(), enabled: $('lfmEnabled').checked,
                     minScrobbleLen: (() => {
@@ -430,7 +548,7 @@
                 autoLoadCollection: $('autoLoadCollection').checked,
                 musicFolderScan: $('musicFolderScan').checked,
                 cacheReleases: $('cacheReleases').checked,
-                theme: $('darkMode').checked ? 'dark' : 'light',
+                theme: pickedTheme(),
                 darkArtistPages: !$('noDarkArtistPages').checked
             });
         }
@@ -440,9 +558,19 @@
                 log('save clicked');
                 const res = await persist();
                 log('save result ' + JSON.stringify(res));
-                if (res && res.ok === false) { $('saveStatus').textContent = 'save failed: ' + (res.error || '?'); $('saveStatus').className = 'status err'; }
-                else { $('saveStatus').textContent = 'saved.'; $('saveStatus').className = 'status ok'; }
+                if (res && res.ok === false) { $('saveStatus').textContent = 'save failed: ' + (res.error || '?'); $('saveStatus').className = 'status inline err'; }
+                else { $('saveStatus').textContent = 'saved.'; $('saveStatus').className = 'status inline ok'; }
             };
+
+            // a theme is judged by looking at it, so it applies on click. only the
+            // theme is sent: half-typed fields elsewhere stay unsaved
+            for (const r of document.querySelectorAll('input[name="theme"]')) {
+                r.addEventListener('change', async () => {
+                    if (!loaded) return;
+                    const res = await ipcRenderer.invoke('settings:save', { theme: pickedTheme() }).catch((e) => ({ ok: false, error: e && e.message }));
+                    if (res && res.ok === false) { $('saveStatus').textContent = 'theme not saved: ' + (res.error || '?'); $('saveStatus').className = 'status inline err'; }
+                });
+            }
 
             $('btnDownloadDir').onclick = async () => {
                 const res = await ipcRenderer.invoke('settings:choose-download-dir');
@@ -504,25 +632,25 @@
             $('btnConnect').onclick = async () => {
                 await persist();
                 const res = await ipcRenderer.invoke('lastfm:begin-auth');
-                if (res.error) { $('lfmStatus').textContent = res.error; $('lfmStatus').className = 'status err'; }
-                else { $('lfmStatus').textContent = 'Authorize in your browser - this will connect automatically…'; $('lfmStatus').className = 'status'; }
+                if (res.error) { $('lfmStatus').textContent = res.error; $('lfmStatus').className = 'status inline err'; }
+                else { $('lfmStatus').textContent = 'Authorize in your browser - this will connect automatically…'; $('lfmStatus').className = 'status inline'; }
             };
 
             // auto-detected once the user approves in their browser (no button needed)
             ipcRenderer.on('lastfm:authed', (_e, res) => {
                 if (!res || res.error) {
                     $('lfmStatus').textContent = res && res.error ? res.error : 'authorization not completed';
-                    $('lfmStatus').className = 'status err';
+                    $('lfmStatus').className = 'status inline err';
                     return;
                 }
                 $('lfmStatus').textContent = 'Connected as ' + res.username;
-                $('lfmStatus').className = 'status ok';
+                $('lfmStatus').className = 'status inline ok';
                 $('lfmUser').textContent = 'Connected: ' + res.username;
-                $('lfmUser').className = 'status ok';
+                $('lfmUser').className = 'status inline ok';
             });
 
             load().then(() => { $('btnSave').disabled = false; $('btnSave').title = ''; })
-                .catch((e) => { $('fatal').textContent = 'settings failed to load: ' + (e && e.message); });
+                .catch((e) => { log('load failed: ' + (e && e.message)); $('fatal').textContent = "Couldn't load settings. Reopen this window."; });
         }
     </script>
 </body>
