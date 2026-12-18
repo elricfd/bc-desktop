@@ -58,7 +58,7 @@ function createCard(s: FeedStory): HTMLElement {
     wrap.className = 'artwrap';
     wrap.innerHTML =
         `<img class="art" loading="lazy"${s.art ? ` src="${s.art}"` : ''}>` +
-        `<span class="badge${s.type === 'df' ? ' df' : ''}">${s.type === 'nr' ? 'new' : s.type === 'df' ? 'collected' : escapeHtml(s.type)}</span>`;
+        `<span class="badge${s.type === 'df' ? ' df' : ''}">${s.type === 'nr' ? 'New' : s.type === 'df' ? 'Collected' : escapeHtml(s.type)}</span>`;
 
     const play = document.createElement('button');
     play.className = 'play';

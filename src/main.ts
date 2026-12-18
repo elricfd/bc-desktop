@@ -1,4 +1,4 @@
-import { app, BrowserWindow, WebContentsView, ipcMain, Menu, Tray, nativeImage, shell, dialog, clipboard } from 'electron';
+import { app, BrowserWindow, WebContentsView, ipcMain, Menu, Tray, nativeImage, shell, dialog, clipboard, webContents } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as crypto from 'crypto';
@@ -15,6 +15,7 @@ import { buildExtractorScript } from './services/queueExtractor';
 import { buildId3v23 } from './services/id3';
 import { readLocalTags, AUDIO_EXTENSIONS } from './services/localTags';
 import type { NowPlaying, ResolveStreamRequest, ResolveStreamResponse, TralbumType, PlayerTrack } from './shared/types';
+import { THEMES, asTheme, type Theme } from './shared/palette';
 
 const darkReaderPath = require.resolve('darkreader/darkreader.js');
 const darkReaderJS = fs.readFileSync(darkReaderPath, 'utf8');
@@ -50,20 +51,20 @@ const LIGHT_CSS = `
 `;
 
 // per-navigation theme css
-const ANTI_FLASH_CSS = `
-    html { background-color: #181a1b !important; }
+const antiFlashCss = (bg: string, menubar: string) => `
+    html { background-color: ${bg} !important; }
     html:not([data-darkreader-scheme="dark"]) body { opacity: 0 !important; }
 
     * { scrollbar-width: none !important; -ms-overflow-style: none !important; }
     ::-webkit-scrollbar { width: 0 !important; height: 0 !important; display: none !important; }
 
     :root, html, body {
-        --menubar-background-color: #1e2021 !important;
-        --header-background-color: #1e2021 !important;
+        --menubar-background-color: ${menubar} !important;
+        --header-background-color: ${menubar} !important;
     }
     .header-wrapper, #menubar, .menubar, .menu-bar {
         transition: none !important;
-        background-color: #1e2021 !important;
+        background-color: ${menubar} !important;
     }
 
     .editorial-recommendations-banner { display: none !important; }
@@ -378,13 +379,15 @@ function openSettings() {
         return;
     }
     settingsWindow = new BrowserWindow({
-        width: 460,
-        height: 560,
+        width: 560,
+        height: 600,
         parent: mainWindow,
         modal: false,
         resizable: false,
         title: 'Settings',
-        backgroundColor: '#181a1b',
+        backgroundColor: themeBg(),
+        // frameless w/ our own titlebar: native close btn on windows can stick in its
+        // hover state when the cursor leaves via the client area, so we own the control
         frame: false,
         webPreferences: { nodeIntegration: true, contextIsolation: false }
     });
@@ -430,12 +433,26 @@ function isSocialHost(url: string): boolean {
 
 function toIdStr(v: unknown): string { const m = String(v ?? '').match(/\d+/); return m ? m[0] : ''; }
 
-// ui theme: dark (darkreader) by default
-function getTheme(): 'dark' | 'light' {
-    return store.get('theme', 'dark') === 'light' ? 'light' : 'dark';
+// ui theme: dark (darkreader) by default, oled = dark on true black,
+// light = bandcamp's native look. palettes live in shared/palette.
+function getTheme(): Theme {
+    return asTheme(store.get('theme', 'dark'));
+}
+const themeBg = (): string => THEMES[getTheme()].bg;
+
+// repaint our own pages (shared/theme listens for theme:changed) and the native
+// backdrops behind them, so a switch never needs a restart
+function applyChromeTheme(): void {
+    const t = getTheme();
+    const bg = THEMES[t].bg;
+    for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.setBackgroundColor(bg);
+    if (headerView) headerView.setBackgroundColor(THEMES[t].deep);
+    for (const v of [playerView, collectionView, feedView, ...tabs.map((x) => x.view)]) if (v) v.setBackgroundColor(bg);
+    for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed()) wc.send('theme:changed', t);
 }
 
-// artist/label pages
+// artist/label pages (subdomains & custom domains) vs core app pages,
+// for the "don't darken artist pages" option.
 function isArtistPage(url: string): boolean {
     try {
         const h = new URL(url).hostname.toLowerCase();
@@ -451,12 +468,14 @@ function isPlaylistPage(url: string): boolean {
     } catch { return false; }
 }
 
-// effective theme per page: dark, except artist pages (unless opted in) and natively-dark playlist pages
-function themeForUrl(url: string): 'dark' | 'light' {
-    if (getTheme() === 'light') return 'light';
+// effective theme per page: dark, except artist pages (unless opted in)
+// and natively-dark playlist pages.
+function themeForUrl(url: string): Theme {
+    const t = getTheme();
+    if (t === 'light') return 'light';
     if (isPlaylistPage(url)) return 'light';
     if (store.get('darkArtistPages', false) !== true && isArtistPage(url)) return 'light';
-    return 'dark';
+    return t;
 }
 
 // opt-in on-disk release cache: covers + the release index
@@ -581,7 +600,7 @@ function openInNewWindow(url: string) {
         width: 1100,
         height: 800,
         title: 'Bandcamp',
-        backgroundColor: '#181a1b',
+        backgroundColor: themeBg(),
         autoHideMenuBar: true,
         webPreferences: { nodeIntegration: false, contextIsolation: true, devTools: true },
     });
@@ -608,7 +627,7 @@ async function init() {
         try {
             notice429Win = new BrowserWindow({
                 width: 470, height: 220, parent: mainWindow, frame: false, resizable: false,
-                backgroundColor: '#181a1b',
+                backgroundColor: themeBg(),
                 webPreferences: { nodeIntegration: true, contextIsolation: false },
             });
             keepChildVisible(notice429Win);
@@ -629,7 +648,7 @@ async function init() {
         minHeight: 540,
         title: 'Bandcamp',
         icon: path.join(__dirname, '../assets/bandcamp-button-circle-black-512.png'),
-        backgroundColor: '#181a1b',
+        backgroundColor: themeBg(),
         show: false,
         frame: false,
         titleBarStyle: 'hidden',
@@ -638,7 +657,7 @@ async function init() {
     });
 
     headerView = new WebContentsView({ webPreferences: { nodeIntegration: true, contextIsolation: false } });
-    headerView.setBackgroundColor('#121415');
+    headerView.setBackgroundColor(THEMES[getTheme()].deep);
 
     playerView = new WebContentsView({
         webPreferences: {
@@ -647,7 +666,7 @@ async function init() {
             autoplayPolicy: 'no-user-gesture-required'
         }
     });
-    playerView.setBackgroundColor('#181a1b');
+    playerView.setBackgroundColor(themeBg());
 
     contentView = makeContentView();
     tabs = [{ id: ++tabSeq, view: contentView, title: 'Bandcamp' }];
@@ -656,7 +675,7 @@ async function init() {
     collectionView = new WebContentsView({
         webPreferences: { nodeIntegration: true, contextIsolation: false, devTools: devMode }
     });
-    collectionView.setBackgroundColor('#181a1b');
+    collectionView.setBackgroundColor(themeBg());
     if (devMode) {
         collectionView.webContents.on('did-finish-load', () => console.log('[bcrpc] collection view loaded'));
         collectionView.webContents.on('did-fail-load', (_e, code, desc, url) =>
@@ -666,7 +685,7 @@ async function init() {
     feedView = new WebContentsView({
         webPreferences: { nodeIntegration: true, contextIsolation: false, devTools: devMode }
     });
-    feedView.setBackgroundColor('#181a1b');
+    feedView.setBackgroundColor(themeBg());
 
     if (devMode) {
         feedView.webContents.on('did-fail-load', (_e, code, desc, url) =>
@@ -1026,7 +1045,7 @@ async function init() {
             spotlightWin = new BrowserWindow({
                 width: 620, height: 460, frame: false, resizable: false, parent: mainWindow,
                 x: Math.max(0, b.x + Math.round((b.width - 620) / 2)), y: b.y + 110,
-                backgroundColor: '#181a1b',
+                backgroundColor: themeBg(),
                 webPreferences: { nodeIntegration: true, contextIsolation: false, devTools: devMode },
             });
             keepChildVisible(spotlightWin);
@@ -2161,7 +2180,7 @@ async function init() {
             downloadsWin = new BrowserWindow({
                 width: 360, height: h, frame: false, resizable: false, parent: mainWindow,
                 x: Math.max(0, b.x + b.width - 372), y: b.y + 44,
-                backgroundColor: '#181a1b',
+                backgroundColor: themeBg(),
                 webPreferences: { nodeIntegration: true, contextIsolation: false },
             });
 
@@ -2381,7 +2400,8 @@ async function init() {
         }
     });
 
-    // custom player is the single source of now-playing truth (discord + last.fm)
+    // custom player is the single source of now-playing truth (discord + last.fm);
+    // the release page's inline player mirrors OUR playback via the preload.
     ipcMain.on('player:copy-link', (_e, url: unknown) => {
         if (typeof url === 'string' && url.startsWith('https://')) clipboard.writeText(url);
     });
@@ -2414,6 +2434,8 @@ async function init() {
     ipcMain.on('settings:close', () => { if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.close(); });
     // preload reads the effective theme synchronously at document-start so its anti-flash cloak matches
     ipcMain.on('app:theme-for', (e, url: unknown) => { e.returnValue = themeForUrl(typeof url === 'string' ? url : ''); });
+    // our own pages (shared/theme) read the palette name the same way
+    ipcMain.on('app:theme', (e) => { e.returnValue = getTheme(); });
 
     // let the user pick where purchased downloads are saved
     ipcMain.handle('settings:choose-download-dir', async () => {
@@ -2563,9 +2585,10 @@ async function init() {
             }
             let themeChanged = false;
             if (typeof data.theme === 'string') {
-                const next = data.theme === 'light' ? 'light' : 'dark';
+                const next = asTheme(data.theme);
                 themeChanged = next !== getTheme();
                 store.set('theme', next);
+                if (themeChanged) applyChromeTheme();
             }
             if (typeof data.darkArtistPages === 'boolean') {
                 if (data.darkArtistPages !== (store.get('darkArtistPages', false) === true)) themeChanged = true;
@@ -2610,7 +2633,7 @@ async function init() {
                 preload: path.join(__dirname, 'preload.js'),
             },
         });
-        v.setBackgroundColor('#181a1b');
+        v.setBackgroundColor(themeBg());
         v.webContents.setAudioMuted(true);
         return v;
     }
@@ -2729,8 +2752,8 @@ async function init() {
                                 window.DarkReader.setFetchMethod(window.fetch);
                                 window.DarkReader.enable({
                                     brightness: 100, contrast: 100, sepia: 0, mode: 1,
-                                    darkSchemeBackgroundColor: '#181a1b',
-                                    darkSchemeTextColor: '#e8e6e3'
+                                    darkSchemeBackgroundColor: '${THEMES[themeForUrl(wc.getURL())].bg}',
+                                    darkSchemeTextColor: '${THEMES[themeForUrl(wc.getURL())].text}'
                                 });
                             }
                         } finally { window.define = _define; window.exports = _exports; }
@@ -2744,8 +2767,10 @@ async function init() {
             try {
                 const prev = antiFlashKeys.get(wc);
                 if (prev) await wc.removeInsertedCSS(prev).catch(() => {});
-                const isLight = themeForUrl(wc.getURL()) === 'light';
-                const key = await wc.insertCSS(isLight ? LIGHT_CSS : ANTI_FLASH_CSS, { cssOrigin: 'user' });
+                const t = themeForUrl(wc.getURL());
+                const isLight = t === 'light';
+                const css = isLight ? LIGHT_CSS : antiFlashCss(THEMES[t].bg, THEMES[t].bar);
+                const key = await wc.insertCSS(css, { cssOrigin: 'user' });
                 antiFlashKeys.set(wc, key);
                 if (!isLight) liftCloakIfStuck();
             } catch (err) { console.error('Failed to inject Pre-Theme CSS:', err); }

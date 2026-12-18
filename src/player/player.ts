@@ -124,6 +124,9 @@ function linkable(track: PlayerTrack | null): boolean {
 function renderNowPlaying(track: PlayerTrack): void {
     elTitle.textContent = track.title || 'Unknown Track';
     elArtist.textContent = track.artist || 'Bandcamp';
+    // full text on hover for when the bar still has to cut it
+    elTitle.title = elTitle.textContent;
+    elArtist.title = elArtist.textContent;
     elTitle.classList.toggle('link', linkable(track));
     elArtist.classList.toggle('link', linkable(track));
     elArt.style.display = 'block';
@@ -369,7 +372,7 @@ elTitle.addEventListener('click', async () => navigate(await ensurePageUrl(queue
 elArt.addEventListener('click', async () => navigate(await ensurePageUrl(queue.current())));
 elArtist.addEventListener('click', async () => { await ensurePageUrl(queue.current()); navigate(artistUrlOf(queue.current())); });
 
-// right click anything in now playing area to copy link
+// right click anything in now playing area to copy link.
 // main owns the clipboard: electron 44 removed the module from renderers
 const copyLink = (url: string) => { if (url.startsWith('https://')) { ipcRenderer.send('player:copy-link', url); flashCopied(); } };
 elTitle.addEventListener('contextmenu', (e) => { e.preventDefault(); copyLink(albumUrlOf(queue.current())); });

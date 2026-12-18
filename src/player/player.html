@@ -4,14 +4,10 @@
     <meta charset="utf-8">
     <title>Bandcamp</title>
     <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+    <script>require('../shared/theme.js');</script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; scrollbar-width: none; -ms-overflow-style: none; }
         ::-webkit-scrollbar { width: 0; height: 0; display: none; }
-        :root {
-            --bg: #181a1b; --bar: #1b1e1f; --panel: #161819;
-            --text: #e8e6e3; --muted: #9a968e; --sub: #848079;
-            --line: #2a2e30; --accent: #1da0c3; --hover: #ffffff;
-        }
         html, body { height: 100%; }
         body {
             background: transparent; color: var(--text);
@@ -26,22 +22,23 @@
         }
         .queue-head {
             display: flex; align-items: center; justify-content: space-between;
-            padding: 12px 18px; font-size: 12px; letter-spacing: .08em;
-            text-transform: uppercase; color: var(--sub); border-bottom: 1px solid var(--line);
+            padding: 12px 18px; font-size: 13px; font-weight: 600;
+            color: var(--strong); border-bottom: 1px solid var(--line);
         }
         .q-close {
             background: none; border: none; color: var(--sub); cursor: pointer;
             font-size: 20px; line-height: 1; padding: 0 2px; display: flex; align-items: center;
         }
-        .q-close:hover { color: var(--hover); }
+        .q-close:hover { color: var(--strong); }
         .queue-list { flex: 1; overflow-y: auto; padding: 6px 0; }
         .q-row {
             display: flex; align-items: center; gap: 12px; padding: 7px 18px; cursor: pointer;
         }
-        .q-row:hover { background: rgba(255,255,255,.04); }
-        .q-row.active { background: rgba(29,160,195,.12); }
-        .q-row.active .q-title { color: var(--accent); }
-        .q-art { width: 34px; height: 34px; border-radius: 2px; background: #242729; object-fit: cover; flex-shrink: 0; }
+        .q-row:hover { background: var(--tint); }
+        /* bar on the left marks the playing row; color alone would vanish with a monochrome accent */
+        .q-row.active { background: var(--tint); box-shadow: inset 2px 0 0 var(--accent); }
+        .q-row.active .q-title { color: var(--strong); font-weight: 600; }
+        .q-art { width: 34px; height: 34px; border-radius: 2px; background: var(--btn); object-fit: cover; flex-shrink: 0; }
         .q-meta { flex: 1; overflow: hidden; }
         .q-title { font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .q-artist { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
@@ -54,23 +51,30 @@
             padding: 0 18px; gap: 16px;
         }
 
-        .now-playing { display: flex; align-items: center; gap: 12px; width: 26%; min-width: 150px; overflow: hidden; }
-        .art { width: 46px; height: 46px; border-radius: 3px; background: #242729; object-fit: cover; flex-shrink: 0; display: none; }
+        /* as wide as its text needs, up to 40% of bar, seek bar takes what is left */
+        .now-playing { display: flex; align-items: center; gap: 12px; flex: 0 1 auto; max-width: 40%; overflow: hidden; }
+        /* hidden until something is playing so there's no empty grey box at idle */
+        .art { width: 46px; height: 46px; border-radius: 2px; background: var(--btn); object-fit: cover; flex-shrink: 0; display: none; }
         .info { display: flex; flex-direction: column; overflow: hidden; white-space: nowrap; }
-        .title { font-size: 13px; font-weight: 600; color: #fff; text-overflow: ellipsis; overflow: hidden; }
+        .title { font-size: 13px; font-weight: 600; color: var(--strong); text-overflow: ellipsis; overflow: hidden; }
         .artist { font-size: 11px; color: var(--muted); text-overflow: ellipsis; overflow: hidden; margin-top: 3px; }
         .title.link, .artist.link { cursor: pointer; }
         .title.link:hover, .artist.link:hover { text-decoration: underline; }
 
-        .center { display: flex; flex-direction: column; align-items: center; gap: 5px; flex: 1; max-width: 560px; }
-        .transport { display: flex; align-items: center; gap: 18px; }
+        /* transport sits left of seek bar on one row */
+        .center { display: flex; align-items: center; gap: 18px; flex: 1; min-width: 0; }
+        .transport { display: flex; align-items: center; gap: 18px; flex-shrink: 0; }
+        /* idle: no blank slot between seek bar and queue button */
+        .now-playing:has(#title:empty) { display: none; }
         .btn { background: none; border: none; color: var(--muted); cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
-        .btn:hover { color: var(--hover); }
-        .btn.on { color: var(--accent); }
-        .btn-play { background: var(--text); color: var(--bg); width: 32px; height: 32px; border-radius: 50%; }
-        .btn-play:hover { transform: scale(1.06); color: var(--bg); }
+        .btn:hover { color: var(--strong); }
+        /* on: brighter plus a dot under the icon, so shuffle/repeat state shows without hue */
+        .btn.on { color: var(--accent); position: relative; }
+        .btn.on::before { content: ""; position: absolute; left: 50%; bottom: -6px; width: 3px; height: 3px; margin-left: -1.5px; background: currentColor; }
+        .btn-play { background: var(--text); color: var(--bg); width: 32px; height: 32px; border-radius: 3px; }
+        .btn-play:hover { background: var(--strong); color: var(--bg); }
 
-        .prog { display: flex; align-items: center; gap: 9px; width: 100%; font-size: 11px; color: var(--sub); }
+        .prog { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; font-size: 11px; color: var(--sub); }
         input[type="range"] {
             -webkit-appearance: none; appearance: none; height: 4px; border-radius: 2px;
             background: var(--line); cursor: pointer; accent-color: var(--accent);
@@ -80,7 +84,7 @@
             -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%; background: var(--text);
         }
 
-        .right { display: flex; align-items: center; justify-content: flex-end; gap: 14px; width: 26%; min-width: 150px; }
+        .right { display: flex; align-items: center; justify-content: flex-end; gap: 14px; flex-shrink: 0; }
         #vol { width: 84px; }
 
         .btn-repeat.one::after {
@@ -97,7 +101,7 @@
     <!-- queue panel (visible only when expanded by main process) -->
     <div class="queue-panel" id="queue-panel">
         <div class="queue-head">
-            <span>Up Next</span>
+            <span>Up next</span>
             <button id="btn-queue-close" class="q-close" title="Close queue" aria-label="Close queue">&times;</button>
         </div>
         <div class="queue-list" id="queue-list"></div>
@@ -105,19 +109,8 @@
 
     <!-- PLAYER BAR -->
     <div class="player-bar">
-        <div class="now-playing">
-            <img class="art" id="art" alt="">
-            <div class="info">
-                <div class="title" id="title"></div>
-                <div class="artist" id="artist"></div>
-            </div>
-        </div>
-
         <div class="center">
             <div class="transport">
-                <button id="btn-shuffle" class="btn btn-shuffle" title="Shuffle">
-                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M18 4L21 7M21 7L18 10M21 7H17C16.0707 7 15.606 7 15.2196 7.07686C13.6329 7.39249 12.3925 8.63288 12.0769 10.2196C12 10.606 12 11.0707 12 12C12 12.9293 12 13.394 11.9231 13.7804C11.6075 15.3671 10.3671 16.6075 8.78036 16.9231C8.39397 17 7.92931 17 7 17H3M18 20L21 17M21 17L18 14M21 17H17C16.0707 17 15.606 17 15.2196 16.9231C15.1457 16.9084 15.0724 16.8917 15 16.873M3 7H7C7.92931 7 8.39397 7 8.78036 7.07686C8.85435 7.09158 8.92758 7.1083 9 7.12698" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </button>
                 <button id="btn-prev" class="btn" title="Previous">
                     <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5V19M18 6L10 12L18 18V6Z"/></svg>
                 </button>
@@ -128,6 +121,9 @@
                 <button id="btn-next" class="btn" title="Next">
                     <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 5V19M6 6L14 12L6 18V6Z"/></svg>
                 </button>
+                <button id="btn-shuffle" class="btn btn-shuffle" title="Shuffle">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M18 4L21 7M21 7L18 10M21 7H17C16.0707 7 15.606 7 15.2196 7.07686C13.6329 7.39249 12.3925 8.63288 12.0769 10.2196C12 10.606 12 11.0707 12 12C12 12.9293 12 13.394 11.9231 13.7804C11.6075 15.3671 10.3671 16.6075 8.78036 16.9231C8.39397 17 7.92931 17 7 17H3M18 20L21 17M21 17L18 14M21 17H17C16.0707 17 15.606 17 15.2196 16.9231C15.1457 16.9084 15.0724 16.8917 15 16.873M3 7H7C7.92931 7 8.39397 7 8.78036 7.07686C8.85435 7.09158 8.92758 7.1083 9 7.12698" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
                 <button id="btn-repeat" class="btn btn-repeat" title="Repeat: off">
                     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2L20 5L17 8M20 5H7a4 4 0 0 0-4 4v2M7 22L4 19L7 16M4 19H17a4 4 0 0 0 4-4v-2"/></svg>
                 </button>
@@ -136,6 +132,14 @@
                 <span id="t-cur">0:00</span>
                 <input type="range" id="seek" value="0" min="0" max="100">
                 <span id="t-dur">0:00</span>
+            </div>
+        </div>
+
+        <div class="now-playing">
+            <img class="art" id="art" alt="">
+            <div class="info">
+                <div class="title" id="title"></div>
+                <div class="artist" id="artist"></div>
             </div>
         </div>
 

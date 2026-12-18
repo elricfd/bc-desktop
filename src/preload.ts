@@ -3,10 +3,11 @@ import { ipcRenderer } from 'electron';
 // anti-flash cloak: dark mode hides the body until darkreader paints
 let bcTheme = 'dark';
 try { bcTheme = (ipcRenderer.sendSync('app:theme-for', location.href) as string) || 'dark'; } catch (e) { /* default dark */ }
+// sandboxed, so no shared/palette here: keep these two in step with its bg values
 const antiFlashStyle = document.createElement('style');
 antiFlashStyle.textContent = (bcTheme === 'light'
     ? ''
-    : `html { background-color: #181a1b !important; }
+    : `html { background-color: ${bcTheme === 'oled' ? '#000000' : '#161616'} !important; }
        html:not([data-darkreader-scheme="dark"]) body { opacity: 0 !important; }`)
     + `\n#collection-player, .floating-player { display: none !important; }`;
 const antiFlashRoot = document.head || document.documentElement;

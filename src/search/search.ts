@@ -22,7 +22,7 @@ function escapeHtml(s: string): string {
     return (s || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 }
 
-const BADGE: Record<string, string> = { t: 'track', a: 'album', b: 'artist' };
+const BADGE: Record<string, string> = { t: 'Track', a: 'Album', b: 'Artist' };
 
 function playReq(r: Result): any {
     if (r.type === 't') {
